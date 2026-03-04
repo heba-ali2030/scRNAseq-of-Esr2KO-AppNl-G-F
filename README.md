@@ -1,5 +1,4 @@
 # scRNAseq-of-Esr2KO-AppNl-G-F
-# scRNA-seq of Esr2KO in AppNL-G-F mice
 
 Single-cell RNA sequencing analysis of hippocampal cells from
 AppNL-G-F mice with Esr2 knockout.
