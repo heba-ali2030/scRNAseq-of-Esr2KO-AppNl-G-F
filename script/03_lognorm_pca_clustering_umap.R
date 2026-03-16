@@ -184,10 +184,6 @@ ggplot(plot_df, aes(cumu, pct, label = rank, color = rank > pcs)) +
 
 
 
-
-
-
-
 # 11) Clustering ===========================================
 # # graph based clustering 
 # dims = 1:20 explicitly 
