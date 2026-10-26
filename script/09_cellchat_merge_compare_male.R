@@ -590,8 +590,11 @@ ggsave("Main_Figure_Pathway_Ranking_male.tiff", plot = rank.all,
        width = 16, height = 12, units = "cm", dpi = 300)
 
 # Export ranked table
-df.rank <- rankNet(cellchat_male, mode = "comparison", do.stat = TRUE, return.data = TRUE)
-write.csv(df.rank, "Pathway_InfoFlow_Ranking_male.csv")
+res <- rankNet(cellchat_male, mode = "comparison", do.stat = TRUE, return.data = TRUE)
+
+df.rank <- res$signaling.contribution
+str(df.rank)
+write.csv(df.rank, "Pathway_InfoFlow_Ranking_male.csv", row.names = FALSE)
 
 
 # 7. Export all LR pair tables 

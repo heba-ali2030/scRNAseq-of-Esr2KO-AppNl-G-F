@@ -372,7 +372,7 @@ save_plot(row_flc,  "SupplFig12_row_FLC",  17, 7, dir = figures_dir)
 
 # ── Summary tables ───────────────────────────────────────
 rho_supp12 <- bind_rows(lapply(
-  list(PC = effects_pc, VSMC = effects_vsmc, FLC = effects_flc),
+  list(EC1 = effects_ec1, EC3 = effects_ec3, PC = effects_pc, VSMC = effects_vsmc, FLC = effects_flc),
   function(eff) {
     d <- eff %>% filter(!is.na(fc_F), !is.na(fc_M))
     tibble(
@@ -386,6 +386,8 @@ rho_supp12 <- bind_rows(lapply(
   }
 ))
 write_csv(rho_supp12, file.path(data_dir, "supp12_spearman_summary.csv"))
+
+
 
 message("Done. Outputs written to: ", normalizePath(figures_dir))
 message("Fig. 5E/F:      ", file.path(figures_dir, "Fig5EF_scatter_EC3_EC1.pdf"))

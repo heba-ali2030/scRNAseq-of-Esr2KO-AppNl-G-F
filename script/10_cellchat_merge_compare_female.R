@@ -617,8 +617,13 @@ ggsave("Main_Figure_Pathway_Ranking.tiff", plot = rank.all,
        width = 16, height = 12, units = "cm", dpi = 300)
 
 # Export ranked table
-df.rank <- rankNet(cellchat_female, mode = "comparison", do.stat = TRUE, return.data = TRUE)
-write.csv(df.rank, "Pathway_InfoFlow_Ranking.csv")
+res <- rankNet(cellchat_female, mode = "comparison", do.stat = TRUE, return.data = TRUE)
+
+df.rank <- res$signaling.contribution
+str(df.rank)
+write.csv(df.rank, "Pathway_InfoFlow_Ranking_female.csv", row.names = FALSE)
+
+
 
 # 3. Heatmap for vascular pathways (VEGF, PDGF) ==================================
 p.heat <- netVisual_heatmap(cellchat_female, signaling = c("VEGF","PDGF"))

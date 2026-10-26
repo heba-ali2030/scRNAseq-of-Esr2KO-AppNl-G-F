@@ -1,5 +1,4 @@
 
-############################################################
 ## 01 - Load 10x, create Seurat objects, merge, QC metrics,
 ##      export QC plots, and filter low-quality cells
 ##
@@ -15,7 +14,6 @@
 ##  - figures/preprocessing_violinplot.png
 ##  - figures/afterprocessing_violinplot.png
 ##  - data/app_filtered_filt.RDS
-############################################################
 
 # 0) Housekeeping =============
 
