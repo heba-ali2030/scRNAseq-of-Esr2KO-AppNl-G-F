@@ -6,8 +6,8 @@
 ##   Fig. 6A  — Ttr violin: astrocytes across groups
 ##   Fig. 6B  — Ttr violin: vascular cells across groups
 ##   Fig. 6C  — Ttr violin: all hippocampal cells across groups
-##   Fig. 6G  — TTR-axis gene boxplots with Kruskal-Wallis + Dunn post-hoc
-##              (Ttr, Lrp2, Apoe, Clu, Irs2, Igf1; full hippocampus dataset)
+##   Fig. 6G  — TTR-axis gene boxplots, expressing cells only
+##              (Lrp2, Apoe, Clu, Irs2, Igf1; full hippocampus dataset)
 ##
 ##   Suppl. Fig. 13A  — Ttr UMAP: astrocytes (umap.harmony, faceted by group)
 ##   Suppl. Fig. 13B  — Ttr UMAP: vascular cells (umap, faceted by group)
@@ -25,23 +25,8 @@
 ##
 ## Suppl. 14C–F (TTR/CD31/GFAP staining, immunoreactivity) are external.
 ##
-## Statistical design — Fig. 6G
-##   Kruskal-Wallis overall test per gene; Dunn post-hoc (BH correction)
-##   for three biologically motivated pairwise comparisons:
-##     M_WT vs M_KO  (male genotype effect)
-##     F_WT vs F_KO  (female genotype effect)
-##     M_KO vs F_KO  (sex × genotype interaction)
-##   n.s. shown explicitly where FDR ≥ 0.05.
-##
-## NOTE — Fig. 6G source data:
-##   Uses app_filtered (full hippocampal dataset, all cell types).
-##   The confirmed manuscript version uses all hippocampal cells
-##   for the TTR-axis gene boxplot; cell-type-specific violin plots
-##   (Fig. 6A/B) use the respective subsetted objects.
-##
-##
 ## Input:
-##   data/astro/app_astro6m_v2.RData   or  astrocytes/data/app_astro6m_v2.RData
+##   astrocytes/data/app_astro6m_v2.RData  (from 12_astrocyte_preprocessing.R)
 ##   data/vasc/app_vasc6m_v2.RData     or  vasculature/data/app_vasc6m_v2.RData
 ##   lognorm_filtmtx.RData             (full hippocampal object: app_filtered)
 ##
@@ -69,8 +54,6 @@ suppressPackageStartupMessages({
   library(tidyr)
   library(patchwork)
   library(ggrastr)
-  library(ggpubr)
-  library(rstatix)
   library(Matrix)
   library(readr)
 })
@@ -90,6 +73,13 @@ astro_file <- Filter(file.exists, c(
 ))[1]
 if (is.na(astro_file)) stop("Cannot find app_astro6m_v2.RData")
 load(astro_file)                               # loads app_astro6m
+if ("astro_state_v2" %in% colnames(app_astro6m@meta.data)) {
+  # cluster-based states (script 12) and the M/F, WT/KO coding of this script
+  g <- as.character(app_astro6m$group)
+  app_astro6m$sex         <- ifelse(substr(g, 1, 1) == "M", "M", "F")
+  app_astro6m$genotype    <- ifelse(grepl("KO", g), "KO", "WT")
+  app_astro6m$astro_state <- as.character(app_astro6m$astro_state_v2)
+}
 message("Loaded astrocytes: ", astro_file)
 
 # Vasculature
@@ -197,298 +187,6 @@ fig6ABC <- fig6A | fig6B | fig6C
 save_plot(fig6ABC, "Fig6ABC_Ttr_vln_combined", 30, 9)
 
 message("Fig. 6A/B/C done.")
-
-
-# ════════════════════════════════════════════════════════════════════════════
-## Fig. 6G — TTR-axis gene boxplots
-##
-## Source: app_filtered (full hippocampal dataset, all cell types).
-## Genes:  Ttr, Lrp2, Apoe, Clu, Irs2, Igf1.
-## Stats:  Kruskal-Wallis overall + Dunn post-hoc (BH),
-##         three focused comparisons: M_WT/M_KO, F_WT/F_KO, M_KO/F_KO.
-# ════════════════════════════════════════════════════════════════════════════
-
-message("Building Fig. 6G (TTR-axis boxplots)...")
-
-ttr_genes         <- c("Ttr", "Lrp2", "Apoe", "Clu", "Irs2", "Igf1")
-ttr_genes_present <- intersect(ttr_genes, rownames(app_filtered))
-missing_genes     <- setdiff(ttr_genes, ttr_genes_present)
-if (length(missing_genes) > 0)
-  message("  Genes absent from object: ", paste(missing_genes, collapse = ", "))
-
-comparisons_use <- list(
-  c("M_WT", "M_KO"),   # male genotype effect
-  c("F_WT", "F_KO"),   # female genotype effect
-  c("M_KO", "F_KO")    # sex × genotype interaction
-)
-
-plot_gene_box <- function(obj, gene, base_size = 9) {
-  df <- FetchData(obj, vars = c(gene, "group")) %>%
-    rename(expr = all_of(gene)) %>%
-    mutate(group = factor(group, levels = grp_levels))
-  
-  kw     <- kruskal_test(df, expr ~ group)
-  kw_lbl <- paste0("KW P = ", formatC(kw$p, format = "e", digits = 2))
-  
-  dunn <- dunn_test(df, expr ~ group, p.adjust.method = "BH") %>%
-    filter(
-      (group1 == "M_WT" & group2 == "M_KO") |
-        (group1 == "F_WT" & group2 == "F_KO") |
-        (group1 == "M_KO" & group2 == "F_KO")
-    ) %>%
-    add_significance("p.adj")
-  
-  # Bracket y-positions: above the 95th percentile with a minimum step
-  y95    <- quantile(df$expr, 0.95, na.rm = TRUE)
-  y_max  <- max(df$expr, na.rm = TRUE)
-  y_step <- max((y_max - y95) * 0.15, y95 * 0.10, 0.08)
-  y_base <- y95 + y_step * 0.6
-  
-  ggplot(df, aes(group, expr, fill = group)) +
-    geom_boxplot(outlier.shape = NA, width = 0.60, linewidth = 0.3,
-                 colour = "grey20") +
-    geom_jitter(width = 0.13, size = 0.28, alpha = 0.22, colour = "grey30") +
-    stat_pvalue_manual(
-      dunn,
-      label         = "p.adj.signif",
-      y.position    = y_base,
-      step.increase = 0.13,
-      tip.length    = 0.01,
-      size          = 2.2,
-      bracket.size  = 0.3
-    ) +
-    scale_fill_manual(values = pal_group, guide = "none") +
-    scale_x_discrete(labels = x_labels) +
-    theme_ms(base_size = base_size) +
-    theme(
-      axis.text.x  = element_text(angle = 30, hjust = 1),
-      plot.title   = element_text(face = "italic", hjust = 0.5,
-                                  size = base_size + 1),
-      plot.subtitle = element_text(hjust = 0.5, size = base_size - 1)
-    ) +
-    labs(
-      x        = NULL,
-      y        = "Normalised expression",
-      title    = gene,
-      subtitle = kw_lbl
-    )
-}
-
-gene_plots <- lapply(ttr_genes_present, function(g) plot_gene_box(app_filtered, g))
-
-fig6G <- wrap_plots(gene_plots, nrow = 2) +
-  plot_annotation(
-    caption = paste0(
-      "Significance: Dunn post-hoc test (BH correction); brackets show ",
-      "M WT vs M KO, F WT vs F KO, M KO vs F KO.  ",
-      "n.s. = FDR ≥ 0.05 at single-cell resolution.\n",
-      "Source: all hippocampal cells (lognorm_filtmtx.RData). ",
-      "qPCR validation for Lrp2, Irs2 and Igf1 shown in Fig. 6H, K, L."
-    ),
-    theme = theme(
-      plot.caption = element_text(size = 6.5, colour = "grey40",
-                                  hjust = 0, family = "Arial")
-    )
-  )
-
-save_plot(fig6G, "Fig6G_TTR_axis_boxplots", 22, 16)
-
-# Export Dunn table
-dunn_table <- bind_rows(lapply(ttr_genes_present, function(g) {
-  df <- FetchData(app_filtered, vars = c(g, "group")) %>%
-    rename(expr = all_of(g)) %>%
-    mutate(group = factor(group, levels = grp_levels))
-  kw <- kruskal_test(df, expr ~ group)
-  dunn_test(df, expr ~ group, p.adjust.method = "BH") %>%
-    filter(
-      (group1 == "M_WT" & group2 == "M_KO") |
-        (group1 == "F_WT" & group2 == "F_KO") |
-        (group1 == "M_KO" & group2 == "F_KO")
-    ) %>%
-    add_significance("p.adj") %>%
-    mutate(
-      gene           = g,
-      kruskal_p      = signif(kw$p, 3),
-      kruskal_signif = ifelse(kw$p < 0.05, "significant", "n.s.")
-    ) %>%
-    dplyr::select(gene, kruskal_p, kruskal_signif,
-                  group1, group2, p, p.adj, p.adj.signif)
-}))
-
-write_csv(dunn_table, file.path(figures_dir, "Fig6G_Dunn_posthoc_table.csv"))
-message("Fig. 6G done. Dunn table:")
-print(dunn_table, n = Inf)
-
-
-
-
-# ════════════════════════════════════════════════════════════════════════════
-## Fig. 6G alternative — TTR-axis gene DotPlot
-##
-## REVIEWER CONCERN WITH BOXPLOT: the boxplot of normalised expression across
-## all hippocampal cells is dominated by zero-expressing cells (Ttr, Lrp2 and
-## Irs2 are sparse; >85% of cells have expression = 0). The boxplot median is
-## zero for all groups, making group differences visible only in the upper
-## quartile/whisker — which is misleading and will not survive peer review
-## without explicit acknowledgement.
-##
-## ALTERNATIVE — DotPlot per group:
-##   Dot size   = % cells expressing the gene (expr > 0), directly addressing
-##                whether group differences reflect fraction of expressing cells
-##                rather than population-wide shifts (consistent with the
-##                Suppl. 13C/D logic)
-##   Dot colour = mean expression among positive cells only (mean_expr_pos),
-##                asking what the expression level is in cells that do express it
-##
-## This separates two distinct biological questions and avoids zero-inflation.
-## It is also fully consistent with the CPM/burden validation in Suppl. 13.
-## The DotPlot format is standard in scRNA-seq publications for sparse genes.
-##
-## NOTE ON STATISTICS FOR POOLED SAMPLE DESIGN:
-##   Each group is ONE pooled library from 3 mice — N = 1 per group biologically.
-##   This means:
-##     - Pseudobulk aggregation to animal level is impossible (no replicates)
-##     - KW/Dunn on cells are pseudoreplication and carry no biological validity
-##     - Mean expression cannot be statistically compared between groups
-##
-##   The most defensible approach for this design is a PROPORTION TEST
-##   (chi-squared or Fisher's exact) on the BINARY outcome "does this cell
-##   express gene X?" (expr > 0 vs = 0). This compares the fraction of
-##   expressing cells between two libraries — a library-level comparison.
-##   It is NOT equivalent to a comparison of biological replicates, but it
-##   is the closest approximation available without additional animals.
-##
-##   Proportion p-values are shown on the DotPlot dot SIZE only (% expressing).
-##   Mean expression (dot colour) is DESCRIPTIVE with no statistics shown.
-##   All p-values are reported as library-level comparisons in the caption.
-##   Primary statistical inference is reserved for qPCR (Fig. 6D, H–L).
-##
-##   Three comparisons (matching the qPCR design):
-##     M_WT vs M_KO  — male genotype effect
-##     F_WT vs F_KO  — female genotype effect
-##     M_KO vs F_KO  — sex × genotype interaction
-# ════════════════════════════════════════════════════════════════════════════
-
-message("Building Fig. 6G alternative (TTR-axis DotPlot with proportion tests)...")
-
-# ── Step 1: compute % expressing and mean expression among positive cells ─────
-dot_df <- bind_rows(lapply(ttr_genes_present, function(g) {
-  FetchData(app_filtered, vars = c(g, "group")) %>%
-    rename(expr = all_of(g)) %>%
-    mutate(group = factor(group, levels = grp_levels)) %>%
-    group_by(group) %>%
-    summarise(
-      n_pos         = sum(expr > 0),
-      n_total       = n(),
-      pct_expr      = mean(expr > 0) * 100,
-      mean_expr_pos = ifelse(any(expr > 0),
-                             mean(expr[expr > 0], na.rm = TRUE), NA_real_),
-      .groups = "drop"
-    ) %>%
-    mutate(gene = g)
-})) %>%
-  mutate(gene = factor(gene, levels = rev(ttr_genes_present)))
-
-# ── Step 2: proportion tests — chi-squared on n_pos / n_total ────────────────
-# Three focused comparisons matching the biological design
-prop_comparisons <- list(
-  c("M_WT", "M_KO"),
-  c("F_WT", "F_KO"),
-  c("M_KO", "F_KO")
-)
-
-prop_results <- bind_rows(lapply(ttr_genes_present, function(g) {
-  d <- dot_df %>% filter(gene == g)
-  bind_rows(lapply(prop_comparisons, function(cmp) {
-    g1 <- d %>% filter(group == cmp[1])
-    g2 <- d %>% filter(group == cmp[2])
-    # chi-squared proportion test; use Fisher for counts < 5
-    ct <- tryCatch(
-      prop.test(c(g1$n_pos, g2$n_pos), c(g1$n_total, g2$n_total),
-                correct = FALSE),
-      error = function(e) NULL
-    )
-    tibble(
-      gene     = g,
-      group1   = cmp[1],
-      group2   = cmp[2],
-      pct1     = g1$pct_expr,
-      pct2     = g2$pct_expr,
-      p_value  = if (!is.null(ct)) ct$p.value else NA_real_,
-      p_signif = case_when(
-        is.na(p_value)  ~ "n.t.",
-        p_value < 0.001 ~ "***",
-        p_value < 0.01  ~ "**",
-        p_value < 0.05  ~ "*",
-        TRUE            ~ "n.s."
-      )
-    )
-  }))
-}))
-
-write_csv(prop_results,
-          file.path(figures_dir, "Fig6G_proportion_test_results.csv"))
-message("Proportion test results (library-level comparison):")
-print(prop_results %>% dplyr::select(gene, group1, group2, pct1, pct2,
-                                     p_value, p_signif), n = Inf)
-
-# Layout: groups on x-axis (4 columns), genes on y-axis (6 rows) — portrait,
-# narrow and tall, matching the standard single-cell DotPlot orientation used
-# in Nature Neuroscience, Cell, and the Seurat documentation.
-#
-# Colour: sequential Blues gradient (light → dark blue) — the most common
-# choice in published scRNA-seq DotPlots. Gradual, single-hue, colorblind-safe,
-# and visually clean. No abrupt colour transitions.
-# Low/absent: grey92 (neutral, not misleadingly coloured).
-# High: dark blue #084594 (RColorBrewer Blues top).
-
-fig6G_dot <- ggplot(dot_df, aes(group, gene, size = pct_expr,
-                                colour = mean_expr_pos)) +
-  geom_point(alpha = 0.92) +
-  scale_size_continuous(
-    range  = c(0.5, 7),
-    name   = "% expressing",
-    breaks = c(1, 5, 15, 40)
-  ) +
-  scale_colour_gradient(
-    low      = "lightgrey",   # Seurat DotPlot default — the field standard
-    high     = "blue",        # widely used in Nature/Cell/NatNeurosci scRNA-seq papers
-    name     = "Mean expr\n(positive cells)",
-    na.value = "grey92",
-    limits   = c(0, NA)
-  ) +
-  scale_x_discrete(labels = x_labels) +
-  scale_y_discrete(limits = rev(levels(dot_df$gene))) +  # Ttr at top
-  theme_classic(base_size = 9) +
-  theme(
-    text             = element_text(family = "Arial", colour = "black"),
-    axis.text        = element_text(colour = "black"),
-    axis.text.x      = element_text(angle = 30, hjust = 1),
-    axis.text.y      = element_text(face = "italic"),
-    legend.position  = "top",
-    legend.direction = "horizontal",
-    legend.title     = element_text(size = 8),
-    legend.text      = element_text(size = 7),
-    legend.key.size  = unit(0.35, "cm"),
-    legend.box       = "horizontal",
-    panel.grid.major = element_line(colour = "grey92", linewidth = 0.3),
-    plot.margin      = margin(4, 6, 4, 4)
-  ) +
-  guides(
-    colour = guide_colourbar(title.position = "top", barwidth = 4,
-                             barheight = 0.5, order = 2),
-    size   = guide_legend(title.position = "top", order = 1)
-  ) +
-  labs(
-    x        = NULL, y = NULL,
-    title    = "TTR-associated genes — all hippocampal cells"
-  )
-
-save_plot(fig6G_dot, "Fig6G_alt_TTR_DotPlot", 9, 13)
-
-# Export dot data
-write_csv(dot_df, file.path(figures_dir, "Fig6G_alt_dotplot_data.csv"))
-message("Fig. 6G alternative (DotPlot) done.")
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -756,12 +454,11 @@ message("Suppl. Fig. 14A done.")
 ## Horizontal barplot: one panel per group (M_WT, M_KO, F_WT, F_KO).
 ## Each bar coloured by cell type using my_colors2 — same palette as UMAP.
 ## Cell types ordered by pooled % Ttr+ for consistent y-axis across facets.
-## Source: confirmed from Ttr_validation_manuscript.R (% Ttr+ barplot section).
 # ════════════════════════════════════════════════════════════════════════════
 
 message("Building Suppl. Fig. 14B (% Ttr+ per cell type per group)...")
 
-# Cell-type colour palette — matches UMAP annotation colours (confirmed manuscript)
+# Cell-type colour palette (same as the atlas UMAP)
 my_colors2 <- c(
   "Astro"  = "#e7298a",
   "Endo"   = "#7570b3",
@@ -775,7 +472,7 @@ my_colors2 <- c(
   "OPC"    = "#a6761d"
 )
 
-# % Ttr+ per cell type per group — confirmed source code
+# % Ttr+ per cell type per group
 df14b <- FetchData(app_filtered,
                    vars = c("Ttr", "cell_type_short", "group"))
 
@@ -826,4 +523,67 @@ message("  Fig. 6G:       Fig6G_TTR_axis_boxplots.pdf")
 message("  Suppl. 13:     SupplFig13_Ttr_validation_assembled.pdf")
 message("  Suppl. 14A:    SupplFig14A_Ttr_UMAP_all_cells.pdf")
 message("  Suppl. 14B:    SupplFig14B_TtrPos_per_celltype.pdf")
-message("  Dunn table:    Fig6G_Dunn_posthoc_table.csv")
+
+
+
+
+
+# ════════════════════════════════════════════════════════════════════════════
+## Fig. 6G — TTR-axis genes (Lrp2, Apoe, Clu, Irs2, Igf1), expressing cells only
+##
+## Boxplot + jittered cells, expressing cells only (expr > 0), all hippocampal
+## cells (RNA "data" layer). Descriptive: each group is one pooled library.
+## Ttr is shown as violins in Fig. 6A-C.
+# ════════════════════════════════════════════════════════════════════════════
+
+message("Building Fig. 6G...")
+
+have_ggh4x <- requireNamespace("ggh4x", quietly = TRUE)
+if (!have_ggh4x)
+  message("  ggh4x not installed; using simple 'M WT / M KO / ...' x labels.")
+
+genesG <- c("Lrp2", "Apoe", "Clu", "Irs2", "Igf1")
+
+# group colours for panel G
+pal_G <- c(M_WT = "#83c7bd",   # M AppNL-G-F        (light teal)
+            M_KO = "#2e6173",   # M AppNL-G-F/Esr2KO (dark teal)
+            F_WT = "#d78c49",   # F AppNL-G-F        (orange)
+            F_KO = "#89351f")   # F AppNL-G-F/Esr2KO (dark red)
+
+df_G <- FetchData(app_filtered, vars = c(genesG, "group")) %>%
+  pivot_longer(all_of(genesG), names_to = "gene", values_to = "expr") %>%
+  filter(expr > 0) %>%                                   # exp > 0 only
+  mutate(gene  = factor(gene,  levels = genesG),
+         group = factor(group, levels = grp_levels))
+
+fig6G <- ggplot(df_G, aes(group, expr, fill = group)) +
+  rasterise(geom_jitter(width = 0.13, size = 0.28, alpha = 0.22,
+                        colour = "grey30"), dpi = 600) +
+  geom_boxplot(outlier.shape = NA, width = 0.60, linewidth = 0.3,
+               colour = "grey20", alpha = 0.95) +
+  facet_wrap(~ gene, ncol = 1, scales = "free_y") +
+  scale_fill_manual(values = pal_G, guide = "none") +
+  labs(x = NULL, y = "Normalized expression (exp > 0 only)") +
+  theme_ms(base_size = 9) +
+  theme(strip.text = element_text(face = "italic", size = 11),
+        panel.spacing = unit(2, "pt"))
+
+if (have_ggh4x) {
+  # Male/Female bracketed over WT/KO
+  fig6G <- fig6G +
+    scale_x_discrete(
+      labels = c(M_WT = "Male WT", M_KO = "Male KO",
+                 F_WT = "Female WT", F_KO = "Female KO"),
+      guide  = ggh4x::guide_axis_nested(delim = " ")
+    ) +
+    theme(ggh4x.axis.nestline = element_line(linewidth = 0.4),
+          axis.text.x = element_text(size = 8))
+} else {
+  fig6G <- fig6G +
+    scale_x_discrete(labels = c(M_WT = "M WT", M_KO = "M KO",
+                                F_WT = "F WT", F_KO = "F KO")) +
+    theme(axis.text.x = element_text(angle = 30, hjust = 1, size = 8))
+}
+
+save_plot(fig6G, "Fig6G_TTR_axis_boxplots", 8, 22)
+message("Fig. 6G done.")

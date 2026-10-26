@@ -1,31 +1,29 @@
 
-## Astrocyte manuscript figures 
-
-## Produces:
-##   Fig 4A      — UMAP astrocyte states
-##   Fig 4B      — State marker DotPlot
-##   Fig 4C      — State composition barplot
-##   Fig 4D      — Volcano Reactive KO vs WT
-##   Fig 4E      — Volcano Homeostatic KO vs WT
-##   Fig 4F      — Focused GO Reactive KO-enriched (amyloid)
-##   Fig 4G      — Focused GO Homeostatic KO-enriched (vesicle trafficking)
-##   Fig 4H      — Sex-concordance scatter (Reactive)
-##   Fig 4I      — Sex-concordance scatter (Homeostatic)
-##   Suppl 8A    — QC (no additional filtering)
-##   Suppl 8B    — UMAP group by seurat clusters
-##   Suppl 8C    — UMAP states split by group
-##   Suppl 8D    — FeaturePlot Astrocyte markers
-##   Suppl 8E    — Volcano Reactive vs Homeostatic (state comparison)
-##   Suppl 8F    — Full GO Reactive-enriched (from state comparison)
-##   Suppl 8G    — Full GO Homeostatic-enriched (from state comparison)
-##   Suppl 9A    — Full GO Reactive KO-enriched (amyloid; limited gene set)
-##   Suppl 9B    — Full GO Homeostatic KO-enriched (vesicle trafficking)
-##   Suppl 9C    — Full GO Homeostatic AppNL-G-F-enriched (RNA regulatory / chromatin)
-##   Suppl 9D    — Sex lollipops Reactive (concordant + divergent)
-##   Suppl 9E    — Sex lollipops Homeostatic (concordant + divergent)
+## Astrocyte state DEGs and manuscript figures
 ##
-## Input:  app_astro6m_v2.RData 
-## Output: figures/ (pdf + png)
+## States are taken from 12_astrocyte_preprocessing.R (cluster-based; reactive = the
+## high-reactivity cluster at Harmony resolution 0.2).
+##
+## Produces:
+##   Fig 4A      - UMAP astrocyte states
+##   Fig 4B      - State marker dot plot
+##   Fig 4C      - Homeostatic and reactive proportions per group (separate panels)
+##   Fig 4D      - Volcano, reactive astrocytes, KO vs WT
+##   Fig 4E      - Volcano, homeostatic astrocytes, KO vs WT
+##   Fig 4F      - Focused GO, homeostatic KO-enriched genes
+##   Fig 4G/H    - Sex-concordance scatter, reactive (G) and homeostatic (H)
+##   Suppl 8A-G  - QC, clusters, states by group, marker feature plots, state volcano, state GO
+##   Suppl 9A-C  - Full GO dot plots (reactive KO-up, homeostatic KO-up, homeostatic WT-up)
+##   Suppl 9D-G  - Sex-concordant and sex-divergent lollipops (reactive, homeostatic)
+##   Assembled Suppl Fig 8 and 9 pages
+##
+## DE: Wilcoxon rank-sum (Seurat FindMarkers), min.pct = 0.1, logfc.threshold = 0.25,
+##     Bonferroni-adjusted P values (Seurat default).
+## Sex effects: KO vs WT within each sex; sex-concordant = |delta| < 0.3, |log2FC| > 0.5 in both
+##     sexes, same sign; sex-divergent = top 30 genes by |delta log2FC|.
+##
+## Input:  data/app_astro6m_v2.RData  (from 12_astrocyte_preprocessing.R)
+## Output: figures/  (pdf + png, CSV tables)
 
 rm(list = ls(all.names = TRUE))
 gc()
@@ -41,8 +39,10 @@ options(
 
 # Directories
 setwd("~/Downloads/scRNA/mHPC_6m_2025/astrocytes")
+data_dir    <- "data"
 figures_dir <- "figures"
-data_dir <- "data"
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+if ("package:plyr" %in% search()) detach("package:plyr", unload = TRUE)  # plyr masks dplyr verbs
 
 # Libraries
 library(Seurat)
@@ -56,17 +56,36 @@ library(clusterProfiler)
 library(org.Mm.eg.db)
 options(scipen = 0)
 
+# Arial for all text (titles, axes, legends, gene labels)
+update_geom_defaults("text", list(family = "Arial"))
+update_geom_defaults(ggrepel::GeomTextRepel,  list(family = "Arial"))
+update_geom_defaults(ggrepel::GeomLabelRepel, list(family = "Arial"))
+to_arial <- function(p) p & theme(text = element_text(family = "Arial"))
+
 # Load analysis-ready object
-load(file.path(data_dir, "app_astro6m_v2.RData"))
+load(file.path(data_dir, "app_astro6m_v2.RData"))   # app_astro6m, from 12
 DefaultAssay(app_astro6m) <- "RNA"
 app_astro6m <- tryCatch(JoinLayers(app_astro6m), error = function(e) app_astro6m)
 
-app_astro6m$sex      <- factor(app_astro6m$sex,      levels = c("M", "F"))
-app_astro6m$genotype <- factor(app_astro6m$genotype,  levels = c("WT", "KO"))
+# sex (M/F) and genotype (WT/KO) coding used in this script
+grp <- as.character(app_astro6m$group)
+app_astro6m$sex      <- factor(ifelse(substr(grp, 1, 1) == "M", "M", "F"), levels = c("M", "F"))
+app_astro6m$genotype <- factor(ifelse(grepl("KO", grp), "KO", "WT"),        levels = c("WT", "KO"))
+# cluster-based states and clusters (script 12)
+stopifnot(all(c("astro_state_v2", "astro_cluster_v2") %in% colnames(app_astro6m@meta.data)))
+app_astro6m$astro_state     <- as.character(app_astro6m$astro_state_v2)
+app_astro6m$seurat_clusters <- app_astro6m$astro_cluster_v2
 app_astro6m$group    <- factor(app_astro6m$group,
                                levels = c("M_WT", "M_KO", "F_WT", "F_KO"))
 app_astro6m$astro_state <- factor(app_astro6m$astro_state,
                                   levels = c("Homeostatic", "Reactive"))
+stopifnot(!anyNA(app_astro6m$sex), !anyNA(app_astro6m$genotype), !anyNA(app_astro6m$astro_state))
+
+# nuclei per state x sex x genotype
+n_tbl <- as.data.frame(table(state = app_astro6m$astro_state, sex = app_astro6m$sex,
+                             genotype = app_astro6m$genotype))
+write.csv(n_tbl, file.path(figures_dir, "nuclei_per_state_sex_genotype.csv"), row.names = FALSE)
+print(n_tbl)
 
 
 # ── Shared theme ──────────────────────────────────────────────────────────────
@@ -86,6 +105,7 @@ theme_ms <- function(base_size = 7) {
 }
 
 save_pdf_png <- function(plot, stem, width, height) {
+  plot <- to_arial(plot)
   ggsave(file.path(figures_dir, paste0(stem, ".pdf")), plot,
          device = cairo_pdf, width = width, height = height, units = "cm", dpi = 600)
   ggsave(file.path(figures_dir, paste0(stem, ".png")), plot,
@@ -166,23 +186,25 @@ volcano_plot <- function(deg, title, subtitle = NULL,
                linewidth = 0.25, linetype = "dashed", colour = "grey55") +
     geom_hline(yintercept = -log10(fdr_cutoff),
                linewidth = 0.25, linetype = "dashed", colour = "grey55") +
-    geom_text_repel(data = top_labels, aes(label = gene),
+    geom_text_repel(data = top_labels, aes(label = gene), family = "Arial",
                     size = 2.1, min.segment.length = 0,
                     box.padding = 0.25, segment.size = 0.22,
                     max.overlaps = Inf, colour = "black") +
     scale_colour_manual(values = pal_sig,
                         breaks = c(down_label, "Not significant", up_label)) +
-    theme_volcano() +
+    theme_volcano() + theme(plot.caption = element_text(hjust = 0.5, size = 7)) +
     labs(title = title, subtitle = subtitle,
-         x = expression(log[2]~"fold change"),
-         y = expression(-log[10]~"adjusted P value"))
+         caption = paste0("total = ", nrow(d), " variables"),
+         x = "Log2 fold change",
+         y = expression("-"*log[10]*" (adjusted P value)"))   # quoted minus and literal spaces keep Arial
   if (!is.null(x_limits)) p <- p + coord_cartesian(xlim = x_limits)
   p
 }
 
 # ── Volcano save (PDF + PNG) ───────────────────────────────────────────────────
-save_volcano <- function(plot, name, width = 10, height = 10,
+save_volcano <- function(plot, name, width = 8, height = 10,
                          out_dir = figures_dir) {
+  plot <- to_arial(plot)
   ggsave(file.path(out_dir, paste0(name, ".pdf")), plot,
          device = cairo_pdf, width = width, height = height, units = "cm")
   ggsave(file.path(out_dir, paste0(name, ".png")), plot,
@@ -200,10 +222,10 @@ figS8A <-
           group.by = "group", 
           pt.size = 0.3, ncol = 3) +
   plot_annotation( title = "Astrocytes – QC metrics (no additional filtering)", 
-                   theme = theme(plot.title = element_text(face = "bold", hjust = 0.5))) 
+                   theme = theme(plot.title = element_text(family = "Arial", face = "bold", hjust = 0.5))) 
 
 ggsave(file.path(figures_dir, "SupplFig_S8A_QC_ViolinPlots.pdf"), 
-       plot = figS8A, device = cairo_pdf, 
+       plot = to_arial(figS8A), device = cairo_pdf, 
        width = 24, height = 18, units = "cm", dpi = 600 )
 
 
@@ -239,10 +261,11 @@ figS8C <- rasterise(
   ),
   dpi = 600
 ) +
+  scale_color_manual(values = c("Homeostatic" = "#4DBBD5", "Reactive" = "#E64B35")) +   # same state colours as Fig 4A
   theme_ms(base_size = 7) +
   labs(title = "States by group")
 
-save_pdf_png(figS8A, "SupplFig_S8C_split_by_Group_UMAP", 14, 8)
+save_pdf_png(figS8C, "SupplFig_S8C_split_by_Group_UMAP", 14, 8)
 
 
 # ── Fig 4A — UMAP coloured by astrocyte state ==========================
@@ -266,9 +289,9 @@ fig4A <- rasterise(
 
 save_pdf_png(fig4A, "Fig4A_AstroState_UMAP", 9, 8)
 
+
 # ── Fig 4B — DotPlot state markers==============
-# Gene panel from Hasel et al. 2021 (Nature Neuroscience)
-## https://www.nature.com/articles/s41593-020-0624-8/figures/1
+# Gene panel: https://www.nature.com/articles/s41593-020-0624-8/figures/1
 
 markers_state <- c(
   "Aldh1l1", "Slc1a3", "Glul", "Luzp2", "Slc7a10", "Mfge8",  # pan / homeostatic
@@ -290,21 +313,32 @@ fig4B <- DotPlot(
 save_pdf_png(fig4B, "Fig4B_DotPlot_StateMarkers", 18, 8)
 
 
-# ── Fig 4C — Proportion plot ==============
+# ── Fig 4C — State proportions, homeostatic and reactive in separate panels ==============
+# One pooled library per group (3 mice): descriptive, no intervals or tests. Cell numbers on bars.
 prop_df <- app_astro6m@meta.data %>%
-  dplyr::count(group, astro_state) %>%
+  dplyr::count(group, sex, genotype, astro_state) %>%
   dplyr::group_by(group) %>%
-  dplyr::mutate(prop = n / sum(n))
+  dplyr::mutate(total = sum(n), prop = n / total) %>%
+  dplyr::ungroup() %>%
+  dplyr::mutate(sex_lab = factor(ifelse(sex == "M", "Males", "Females"), levels = c("Males", "Females")),
+                geno_lab = factor(ifelse(genotype == "KO", "AppNL-G-F/Esr2KO", "AppNL-G-F"),
+                                  levels = c("AppNL-G-F", "AppNL-G-F/Esr2KO")))
+write.csv(prop_df, file.path(figures_dir, "Fig4C_StateProportions.csv"), row.names = FALSE)
 
-p_prop <- ggplot(prop_df, aes(x = group, y = prop, fill = astro_state)) +
-  geom_bar(stat = "identity", position = "fill") +
-  theme_classic() +
-  ylab("Cell proportion") +
-  scale_fill_manual(values = c("Homeostatic" = "#4DBBD5", "Reactive" = "#E64B35"))
+p_prop <- ggplot(prop_df, aes(x = sex_lab, y = prop, fill = geno_lab)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = n), position = position_dodge(width = 0.8), vjust = -0.4, size = 2.2, family = "Arial") +
+  facet_wrap(~ astro_state, scales = "free_y") +
+  scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, 0.12))) +
+  scale_fill_manual(values = c("AppNL-G-F" = "#C9C9C9", "AppNL-G-F/Esr2KO" = "#4A4A4A"),
+                    labels = c("AppNL-G-F" = expression(italic(App)^italic("NL-G-F")),
+                               "AppNL-G-F/Esr2KO" = expression(italic(App)^italic("NL-G-F")*"/"*italic(Esr2)*"KO"))) +
+  labs(x = NULL, y = "% of astrocytes", fill = NULL) +
+  theme_ms() + theme(strip.background = element_blank(), strip.text = element_text(face = "bold"))
 
 ggsave(
   file.path(figures_dir, "Fig4C_StateProportions.pdf"),
-  plot = p_prop,
+  plot = to_arial(p_prop),
   device = cairo_pdf,
   width = 10,
   height = 8,
@@ -328,12 +362,12 @@ figS8D_astroMarkers <- rasterise(
 figS8D_astroMarkers <- figS8D_astroMarkers +
   plot_annotation(
     title = "Astrocyte identity and reactive markers after cleaning",
-    theme = theme(plot.title = element_text(face = "bold", hjust = 0.5))
+    theme = theme(plot.title = element_text(family = "Arial", face = "bold", hjust = 0.5))
   )
 
 ggsave(
   file.path(figures_dir, "SupplFig_S8D_AstroMarkers_PostRemoval.pdf"),
-  plot = figS3_astroMarkers,
+  plot = to_arial(figS8D_astroMarkers),
   device = cairo_pdf,
   width = 28,
   height = 20,
@@ -389,7 +423,7 @@ save_volcano(figS8E, "SupplFig8E_Volcano_State", out_dir = figures_dir)
 fig4D <- volcano_plot(
   deg_reactive,
   title      = "Reactive astrocytes",
-  subtitle   = "KO versus WT",
+  subtitle   = expression(italic(App)^italic("NL-G-F")*"/"*italic(Esr2)*"KO versus "*italic(App)^italic("NL-G-F")),
   up_label   = "Up in KO",
   down_label = "Down in KO",
   fc_cutoff  = 0.5,
@@ -397,21 +431,20 @@ fig4D <- volcano_plot(
 )
 save_volcano(fig4D, "Fig4D_Volcano_Reactive_KOvsWT", out_dir = figures_dir)
 
-# ── Fig 4F — Volcano: KO vs WT in Homeostatic astrocytes =============
+# ── Fig 4E — Volcano: KO vs WT in Homeostatic astrocytes =============
 fig4F <- volcano_plot(
   deg_homeo,
   title      = "Homeostatic astrocytes",
-  subtitle   = "KO versus WT",
+  subtitle   = expression(italic(App)^italic("NL-G-F")*"/"*italic(Esr2)*"KO versus "*italic(App)^italic("NL-G-F")),
   up_label   = "Up in KO",
   down_label = "Down in KO",
   fc_cutoff  = 0.5,
   top_n      = 30
 )
-save_volcano(fig4F, "Fig4F_Volcano_Homeostatic_KOvsWT", out_dir = figures_dir)
+save_volcano(fig4F, "Fig4E_Volcano_Homeostatic_KOvsWT", out_dir = figures_dir)
 
 
-
-# ── Fig 4H/I / Suppl 9D-G  — Sex-effect scatter + lollipops ────────────────────────
+# ── Fig 4G/H, Suppl 9D-G — Sex-effect scatter and lollipops ────────────────────────
 
 compute_sex_effects <- function(state) {
   run_sex_de <- function(sex_val) {
@@ -468,8 +501,17 @@ effects_homeostatic <- compute_sex_effects("Homeostatic")
 write.csv(effects_reactive,    file.path(figures_dir, "sex_effects_Reactive.csv"),    row.names = FALSE)
 write.csv(effects_homeostatic, file.path(figures_dir, "sex_effects_Homeostatic.csv"), row.names = FALSE)
 
+# Sex-stratified genotype effects of the reactive DEGs and Gfap in both states
+focus_tbl <- bind_rows(
+  effects_reactive    %>% filter(gene %in% c("Apoe","Gfap","Clu","Cpe","Atp1b1","AY036118")) %>% mutate(state = "Reactive"),
+  effects_homeostatic %>% filter(gene %in% c("Apoe","Gfap","Clu","Cpe","Atp1b1","AY036118")) %>% mutate(state = "Homeostatic")
+) %>% dplyr::select(state, gene, fc_F, padj_F, fc_M, padj_M, delta, class)
+write.csv(focus_tbl, file.path(figures_dir, "focus_genes_sex_effects.csv"), row.names = FALSE)
+print(focus_tbl)
+
 
 # Scatter plot function 
+focus_genes <- c("Apoe", "Gfap", "Clu", "AY036118", "Ttr")   # always labelled on Fig 4G/H
 plot_scatter <- function(effects, state, n_concordant = 15, n_divergent = 15) {
   plot_df <- effects %>% filter(!is.na(fc_F), !is.na(fc_M))
   rho     <- suppressWarnings(
@@ -479,8 +521,10 @@ plot_scatter <- function(effects, state, n_concordant = 15, n_divergent = 15) {
     plot_df %>% filter(class == "Sex-concordant") %>%
       arrange(desc(abs(mean_fc))) %>% slice_head(n = n_concordant),
     plot_df %>% filter(grepl("divergent", class)) %>%
-      arrange(desc(abs_delta)) %>% slice_head(n = n_divergent)
-  ) %>% distinct(gene, .keep_all = TRUE)
+      arrange(desc(abs_delta)) %>% slice_head(n = n_divergent),
+    plot_df %>% filter(gene %in% focus_genes)
+  ) %>% distinct(gene, .keep_all = TRUE) %>%
+    mutate(focus = gene %in% focus_genes)
   
   ggplot(plot_df, aes(fc_F, fc_M)) +
     geom_hline(yintercept = 0, linewidth = 0.35, colour = "grey75") +
@@ -489,7 +533,7 @@ plot_scatter <- function(effects, state, n_concordant = 15, n_divergent = 15) {
                 linetype = "dashed", linewidth = 0.45, colour = "grey45") +
     geom_point(aes(colour = class), alpha = 0.78, size = 1.55) +
     geom_text_repel(
-      data = labels, aes(label = gene),
+      data = labels, aes(label = gene), family = "Arial",
       colour = "black", size = 3.4,
       max.overlaps = Inf, min.segment.length = 0,
       segment.size = 0.28, box.padding = 0.34, point.padding = 0.18
@@ -518,7 +562,7 @@ fig4G  <- plot_scatter(effects_reactive,    "Reactive")
 figS9E <- plot_scatter(effects_homeostatic, "Homeostatic")
 
 save_pdf_png(fig4G,  "Fig4G_SexConcordance_Reactive_scatter", 16, 15)
-save_pdf_png(figS9E, "SupplFig_S9E_SexConcordance_Homeostatic_scatter", 16, 15)
+save_pdf_png(figS9E, "Fig4H_SexConcordance_Homeostatic_scatter", 16, 15)   # panel 4H
 
 
 # Lollipop functions 
@@ -537,7 +581,9 @@ plot_concordant_lollipop <- function(effects, state, n = 30) {
                colour = "black", stroke = 0.25) +
     scale_fill_manual(
       values = c("TRUE" = "#2E7D32", "FALSE" = "#3D6FB6"),
-      labels = c("WT-enriched", "KO-enriched")
+      breaks = c("TRUE", "FALSE"),
+      labels = c("TRUE" = "Higher in KO", "FALSE" = "Lower in KO"),
+      name = NULL                                   # no "mean_fc > 0" legend title
     ) +
     theme_classic(base_size = 10) +
     labs(
@@ -563,7 +609,7 @@ plot_divergent_lollipop <- function(effects, state, n = 30) {
     scale_fill_manual(values = c(
       "Male-biased divergent"   = "#B33A3A",
       "Female-biased divergent" = "#D8902F"
-    )) +
+    ), name = NULL) +                               # no "class" legend title
     theme_classic(base_size = 10) +
     labs(
       x     = "Delta log2FC (Female - Male)",
@@ -577,10 +623,10 @@ figS9B <- plot_divergent_lollipop(effects_reactive,     "Reactive")
 figS9C <- plot_concordant_lollipop(effects_homeostatic, "Homeostatic")
 figS9D <- plot_divergent_lollipop(effects_homeostatic,  "Homeostatic")
 
-save_pdf_png(figS9A, "SupplFig_S9A_Reactive_concordant_lollipop",    16, 20)
-save_pdf_png(figS9B, "SupplFig_S9B_Reactive_divergent_lollipop",     16, 20)
-save_pdf_png(figS9C, "SupplFig_S9C_Homeostatic_concordant_lollipop", 16, 20)
-save_pdf_png(figS9D, "SupplFig_S9D_Homeostatic_divergent_lollipop",  16, 20)
+save_pdf_png(figS9A, "SupplFig_S9D_Reactive_concordant_lollipop",    16, 20)   # panel 9D
+save_pdf_png(figS9B, "SupplFig_S9E_Reactive_divergent_lollipop",     16, 20)   # panel 9E
+save_pdf_png(figS9C, "SupplFig_S9F_Homeostatic_concordant_lollipop", 16, 20)   # panel 9F
+save_pdf_png(figS9D, "SupplFig_S9G_Homeostatic_divergent_lollipop",  16, 20)   # panel 9G
 
 
 # ── GO enrichment ==================
@@ -762,21 +808,7 @@ df_reactive_up <- ego_to_df(ego_reactive_up)
 df_homeo_up    <- ego_to_df(ego_homeo_up)
 df_homeo_down  <- ego_to_df(ego_homeo_down)
 
-# ── Fig 4E — Focused GO: Reactive KO-enriched (amyloid) =================
-reactive_focus <- pick_first_available(df_reactive_up, reactive_focus_groups) %>%
-  filter(p.adjust < 0.05)
-
-fig4E_go <- plot_go_terms(
-  reactive_focus,
-  title      = "Focused GO biological processes",
-  width_cm   = 8.2,
-  height_cm  = 6.0,
-  wrap_width = 31,
-  base_size  = 8
-)
-save_pdf_png(fig4E_go, "Fig4E_GO_reactive_focused", 8.2, 6.0)
-
-# ── Fig 4G — Focused GO: Homeostatic KO-enriched (vesicle trafficking) ================
+# ── Fig 4F — Focused GO: Homeostatic KO-enriched (vesicle trafficking) ================
 homeo_focus <- pick_first_available(df_homeo_up, homeo_focus_groups) %>%
   filter(p.adjust < 0.05)
 
@@ -788,7 +820,7 @@ fig4G_go <- plot_go_terms(
   wrap_width = 31,
   base_size  = 8
 )
-save_pdf_png(fig4G_go, "Fig4G_GO_homeo_focused", 8.2, 6.0)
+save_pdf_png(fig4G_go, "Fig4F_GO_homeo_focused", 8.2, 6.0)
 
 # ── Suppl 9A–9C — Full GO dotplots (one row, enrichplot::dotplot) ===================
 p_reactive_ko <- dotplot(ego_reactive_up, showCategory = 15, font.size = 5.8) +
@@ -822,4 +854,32 @@ figS8G_go <- dotplot(ego_state_homeo, showCategory = 15, font.size = 5.8) +
 figS8FG_go <- figS8F_go + figS8G_go + plot_layout(nrow = 1)
 save_pdf_png(figS8FG_go, "SupplFig8FG_GO_state_comparison", 22, 10)
 
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Assembled supplemental pages (Suppl Fig 8 and 9)
+# Uses the panel objects created above; each panel is wrapped so its own layout,
+# legends and rasterised layers are kept, and tags A, B, C ... follow the legend order.
+# ══════════════════════════════════════════════════════════════════════════════
+panel <- function(p) wrap_elements(full = to_arial(p))
+tag_theme <- theme(plot.tag = element_text(family = "Arial", face = "bold", size = 10))
+
+## Suppl Fig 8: A QC | B clusters | C states by group | D marker feature plots | E state volcano | F, G state GO
+supp8 <- panel(figS8A) /
+  (panel(figS8B) | panel(figS8C)) /
+  panel(figS8D_astroMarkers) /
+  (panel(figS8E) | panel(figS8F_go) | panel(figS8G_go)) +
+  plot_layout(heights = c(1, 0.9, 1.3, 1)) +
+  plot_annotation(tag_levels = "A", theme = tag_theme)
+save_pdf_png(supp8, "SupplFig8_Astrocytes_assembled", 21, 29.7)
+
+## Suppl Fig 9: A-C GO dot plots | D, E reactive lollipops | F, G homeostatic lollipops
+supp9 <- (panel(p_reactive_ko) | panel(p_homeo_ko) | panel(p_homeo_wt)) /
+  (panel(figS9A) | panel(figS9B)) /
+  (panel(figS9C) | panel(figS9D)) +
+  plot_layout(heights = c(0.8, 1.2, 1.2)) +
+  plot_annotation(tag_levels = "A", theme = tag_theme)
+save_pdf_png(supp9, "SupplFig9_Astrocytes_assembled", 21, 29.7)
+
+message("Assembled pages: SupplFig8_Astrocytes_assembled, SupplFig9_Astrocytes_assembled -> ", figures_dir)
 

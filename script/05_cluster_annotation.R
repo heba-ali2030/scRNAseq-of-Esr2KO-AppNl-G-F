@@ -128,7 +128,7 @@ cluster_markers <- FindAllMarkers(
   logfc.threshold = 0.25
 )
 
-#writexl::write_xlsx(cluster_markers, path = file.path(data_dir, "cluster_markers.xlsx"))
+writexl::write_xlsx(cluster_markers, path = file.path(data_dir, "cluster_markers.xlsx"))
 
 table(cluster_markers$cluster)
 # Top markers per cluster
@@ -525,6 +525,15 @@ app_filtered$cell_type_short <- plyr::mapvalues(
            "Oligodendrocyte precursor cells","Endothelial cells","Mural cells","Ependymal cells","Fibroblast_like cells"),
   to   = c("ExN","InN","Astro","Micro","Oligo","OPC","Endo","Mural","Ependy","Fibro")
 )
+
+
+# save cellmarkers after annotation ====
+Idents(app_filtered) <- "cell_type_short"          # annotated populations, not seurat_clusters
+celltype_markers <- FindAllMarkers(app_filtered, assay = "RNA",
+                                         only.pos = TRUE, min.pct = 0.25, logfc.threshold = 0.25)
+write.csv(celltype_markers, file.path(data_dir, "celltype_markers.csv"), row.names = FALSE)
+
+
 
 # 11) Paper UMAP export ====================================
 # Save a publication-style UMAP (TIFF, 300 dpi) to figures_dir
