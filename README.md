@@ -43,7 +43,7 @@ Scripts are run in numerical order. Paths point to a local project folder
 ## Resources
 `resources/` contains the gene lists from Marsh et al. 2022 (Nat Neurosci 25:306,
 Supplementary Table 4) used by 21 and 22: the ex vivo activation genes and the microglial
-identity genes. Place them in `microglia/data/` before running 21.
+identity genes. 
 
 ## Design note
 Each sex × genotype group was sequenced as one pooled library of three mice. Cell proportions and
