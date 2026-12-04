@@ -1,1 +1,18 @@
-
+cff-version: 1.2.0
+message: "If you use this code, please cite the article below."
+title: "scRNAseq-of-Esr2KO-AppNl-G-F: analysis code"
+type: software
+authors:
+  - family-names: Ali
+    given-names: Heba Galaa
+    affiliation: Karolinska Institutet
+repository-code: "https://github.com/heba-ali2030/scRNAseq-of-Esr2KO-AppNl-G-F"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Single-cell analysis reveals sex-specific ERβ regulation of neurovascular protection in the App NL-G-F mouse model of Alzheimer's disease"
+  authors:
+    - family-names: Ali
+      given-names: Heba Galaa
+  journal: "Alzheimer's Research & Therapy"
+  year: 2026

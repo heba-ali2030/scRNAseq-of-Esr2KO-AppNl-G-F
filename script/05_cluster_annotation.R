@@ -57,7 +57,7 @@ if ("JoinLayers" %in% getNamespaceExports("Seurat")) {
 singleR_ref <- celldex::MouseRNAseqData()
 colData(singleR_ref)
 # check the data befor starting annotatoion
-View(as.data.frame(colData(singleR_ref)))
+if (interactive()) View(as.data.frame(colData(singleR_ref)))
 
 # 4.2 Extract counts matrix from Seurat (v5-safe)
 app_filtered_counts <- LayerData(app_filtered, assay = "RNA", layer = "counts")

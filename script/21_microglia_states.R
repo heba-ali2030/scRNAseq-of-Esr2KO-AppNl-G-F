@@ -149,7 +149,8 @@ ident_file <- file.path(obj_dir, "Marsh2022_microglia_identity_genes.csv")
 if (file.exists(ident_file)) genes_qc$MicroID <- unique(read.csv(ident_file)$gene)
 exvivo_file <- file.path(obj_dir, "Marsh2022_exvivo_genes.csv")
 exvivo_genes <- if (file.exists(exvivo_file)) unique(read.csv(exvivo_file)$gene) else {
-  warning("Marsh2022_exvivo_genes.csv not found: PROVISIONAL ex vivo list used (replace before reporting)")
+  ## The published analysis used the Marsh et al. 2022 list: copy resources/*.csv into microglia/data/ first.
+  stop("Marsh2022_exvivo_genes.csv not found in ", obj_dir, ": copy it from resources/ (the provisional list below is not the published analysis)")
   c("Fos", "Fosb", "Jun", "Junb", "Jund", "Egr1", "Egr2", "Egr3", "Atf3", "Ier2", "Ier3", "Ier5", "Nr4a1", "Dusp1",
     "Dusp2", "Dusp5", "Dusp6", "Dusp8", "Klf2", "Klf4", "Klf6", "Zfp36", "Btg2", "Hspa1a", "Hspa1b", "Hspa5", "Hsph1",
     "Gadd45b", "Gadd45g", "Ifrd1", "Maff", "Nfkbia", "Nfkbiz", "Nfkbid", "Tnfaip2", "Tnfaip3", "Icam1", "Il1a", "Il1b",

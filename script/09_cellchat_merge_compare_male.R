@@ -245,8 +245,8 @@ ggsave(filename, plot = p, width = 30, height = 20, units = "cm", dpi = 300, com
 ## 10. Identify signaling pathways with larger cell–cell communication network differences across different conditions 
 # based on the functional or structure similarity. 
 ##(i) Compute the functional similarity between any pair of inferred networks  
-load(file = file.path(data_dir,"cellchat_merged_NLGF_MWT_MKO.RData"))
-load(file = file.path(data_dir,"cellchat_object.list_NLGF_MWT_MKO.RData"))
+load(file = file.path(data_dir,"cellchat_merged_NLGF_male.RData"))
+load(file = file.path(data_dir,"cellchat_object.list_NLGF_male.RData"))
 
 cellchat_male <- computeNetSimilarityPairwise(cellchat_male, type = "functional")
 ##(ii) Perform joint manifold learning of inferred communication networks across different conditions  

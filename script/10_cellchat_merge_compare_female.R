@@ -253,8 +253,8 @@ for (ct in celltypes) {
 ## 10. Identify signaling pathways with larger cell–cell communication network differences across different conditions 
 # based on the functional or structure similarity. 
 ##(i) Compute the functional similarity between any pair of inferred networks  
-load(file = file.path(data_dir,"cellchat_merged_NLGF_FWT_FKO.RData"))
-load(file = file.path(data_dir,"cellchat_object.list_NLGF_FWT_FKO.RData"))
+load(file = file.path(data_dir,"cellchat_merged_NLGF_female.RData"))
+load(file = file.path(data_dir,"cellchat_object.list_NLGF_female.RData"))
 
 cellchat_female <- computeNetSimilarityPairwise(cellchat_female, type = "functional")
 ##(ii) Perform joint manifold learning of inferred communication networks across different conditions  
@@ -573,8 +573,8 @@ plotGeneExpression(cellchat_female, signaling = "ApoE",
 
 ## 16. Export the merged CellChat object and the list of the two separate objects as .RData or .rds files.  
 
-save(object.list_female, file = file.path(data_dir,"cellchat_object.list_NLGF_FWT_FKO.RData"))
-save(cellchat_female, file = file.path(data_dir,"cellchat_merged_NLGF_FWT_FKO.RData"))
+save(object.list_female, file = file.path(data_dir,"cellchat_object.list_NLGF_female.RData"))
+save(cellchat_female, file = file.path(data_dir,"cellchat_merged_NLGF_female.RData"))
 
 
 

@@ -43,7 +43,7 @@ library(patchwork)
 
 ## F_WT
 fwt_counts <- Read10X_h5("~/Downloads/scRNA/NLGF_data/BEA23P051/counts/Sample1_F_WT_counts/filtered_feature_bc_matrix.h5")
-head(fwt, 10)
+dim(fwt_counts)
 fwt <- CreateSeuratObject(counts = fwt_counts, project = "F_AppNLGF", min.cells = 3, min.features = 200)
 
 # create new columns for group, sex and genotype
@@ -117,7 +117,7 @@ app_merged
 head(colnames(app_merged))
 tail(colnames(app_merged))
 colnames(app_merged@meta.data)
-View(app_merged@meta.data)
+if (interactive()) View(app_merged@meta.data)
 
 
 # Set explicit group order for plotting/facets downstream

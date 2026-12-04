@@ -103,7 +103,7 @@ app_filtered <- ScaleData(app_filtered) # # 2000 identified variable features
 #app_filtered <- ScaleData(app_filtered, features = all.genes) # it gives vector memory exhausted for all genes
 
 # app_filtered@assays[["RNA"]]@layers$scale.data # to check if it has been scaled!
-View(app_filtered@commands) # here we can check if all commands are done!
+if (interactive()) View(app_filtered@commands) # here we can check if all commands are done!
 
 
 # 9) PCA ====================================================
