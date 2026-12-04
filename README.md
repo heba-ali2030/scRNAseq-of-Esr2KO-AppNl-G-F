@@ -14,9 +14,6 @@ mclust, cluster, msigdbr, ggrastr, ggrepel; optional SeuratWrappers and batchelo
 
 ## Analysis pipeline
 
-Scripts are run in numerical order. Paths point to a local project folder
-(`~/Downloads/scRNA/mHPC_6m_2025`) and should be adapted.
-
 | Script | Content |
 |---|---|
 | 01_load_merge_qc_filter.R | Load Cell Ranger outputs, merge libraries, QC filtering |
