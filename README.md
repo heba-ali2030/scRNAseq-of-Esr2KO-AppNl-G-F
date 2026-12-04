@@ -2,7 +2,7 @@
 
 Analysis code for:
 
-> Ali HG, et al. Single-cell analysis reveals sex-specific ERβ regulation of neurovascular protection
+> Ali HG, Demetriou A, Rossiter MP, Varshney M, Lindqvist B, Antonson P, Nilsson P, Nalvarte I. Single-cell analysis reveals sex-specific ERβ regulation of neurovascular protection
 > in the *App*<sup>NL-G-F</sup> mouse model of Alzheimer's disease. *Alzheimer's Research & Therapy* (accepted, 2026).
 
 Single-cell RNA sequencing of the hippocampus of male and female *App*<sup>NL-G-F</sup> and
